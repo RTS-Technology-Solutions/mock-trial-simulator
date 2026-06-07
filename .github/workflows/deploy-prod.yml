@@ -1,0 +1,55 @@
+name: Deploy Mock Trial Simulator to Production
+
+on:
+  push:
+    branches:
+      - prod
+
+permissions:
+  checks: write
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Guard compromised packages
+        run: |
+          if grep -RInE 'axios@1\.14\.1|axios@0\.30\.4|plain-crypto-js|"axios"\s*:\s*"(1\.14\.1|0\.30\.4)"' --include=package.json --include=package-lock.json .; then
+            echo "❌ Blocked: compromised dependency indicator detected"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build project
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_RTS_LABS }}'
+          channelId: live
+          projectId: rts-labs-f3981
+          target: mock-trial
+
+      - name: Deployment complete
+        run: |
+          echo "✅ Mock Trial Simulator deployed to https://mock-trial.labs.rtsts.tech"
+          echo ""
+          echo "🎓 Educational legal practice tool now live"
+          echo "⚠️  Remember: For educational purposes only - not legal advice"

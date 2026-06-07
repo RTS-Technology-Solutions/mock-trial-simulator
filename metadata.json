@@ -1,0 +1,6 @@
+{
+  "name": "Legal Mock Trial Simulator",
+  "description": "A web application to assist legal professionals in preparing for trials by analyzing uploaded PDF case documents and generating potential arguments and counter-arguments using AI. Designed for simplicity, style, and professional use.",
+  "requestFramePermissions": [],
+  "prompt": ""
+}

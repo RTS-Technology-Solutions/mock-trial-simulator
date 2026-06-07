@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "rts-labs-f3981"
+  },
+  "targets": {
+    "rts-labs-f3981": {
+      "hosting": {
+        "mock-trial": [
+          "mock-trial-f3981"
+        ]
+      }
+    }
+  }
+}
