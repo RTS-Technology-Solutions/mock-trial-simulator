@@ -1,13 +1,13 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { Role, ArgumentDepth, ToneStyle, CaseFile, Settings, User, ModalType } from './types';
+// import { onAuthStateChanged } from 'firebase/auth'; // Disabled until Firebase deployed
+import { CaseFile, Settings, User, ModalType } from './types';
 import { 
   DEFAULT_ROLE, DEFAULT_ARGUMENT_DEPTH, DEFAULT_FOCUS_AREAS, 
   DEFAULT_TONE_STYLE, DEFAULT_REQUIRE_CITATIONS,
   SUPPORT_EMAIL, LEGAL_DISCLAIMER_TEXT, LEGAL_DISCLAIMER_TITLE
 } from './constants';
-import { auth, checkQuota, incrementUsage } from './services/authService';
+// import { auth, checkQuota } from './services/authService'; // Disabled until Firebase deployed
 import LoginScreen from './components/LoginScreen';
 import FileUpload from './components/FileUpload';
 import SettingsPanel from './components/SettingsPanel';
@@ -20,6 +20,10 @@ import SupportModal from './components/SupportModal';
 import Tooltip from './components/Tooltip';
 import { extractTextFromPdf } from './services/pdfService';
 // import { generateMockTrialArguments } from './services/localLLMService'; // TODO: Create local LLM service
+
+// TEMPORARY: Disable authentication until Firebase is deployed
+// Set this to true once Firebase credentials are configured and deployed
+const ENABLE_FIREBASE_AUTH = false;
 
 const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -45,8 +49,8 @@ const App: React.FC = () => {
   const [generatedArguments, setGeneratedArguments] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
-  const [modelLoading, setModelLoading] = useState<boolean>(false);
-  const [modelProgress, setModelProgress] = useState<number>(0);
+  const [modelLoading, _setModelLoading] = useState<boolean>(false); // TODO: Phase 4 - Will be used for WebLLM loading
+  const [modelProgress, _setModelProgress] = useState<number>(0); // TODO: Phase 4 - Will track model download progress
 
   const [showSupportModal, setShowSupportModal] = useState<boolean>(false);
   // Support modal type is now only for HELP
@@ -60,37 +64,60 @@ const App: React.FC = () => {
 
   // Firebase auth state listener
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setAuthLoading(true);
-      if (firebaseUser) {
-        const user: User = {
-          uid: firebaseUser.uid,
-          email: firebaseUser.email || '',
-          name: firebaseUser.displayName || 'Anonymous',
-          photoURL: firebaseUser.photoURL || undefined
-        };
-        setCurrentUser(user);
-        setIsAuthenticated(true);
-        
-        // Check quota
-        try {
-          const quota = await checkQuota(firebaseUser.uid);
-          setUserQuota({ remaining: quota.remaining, max: 10 });
-        } catch (error) {
-          console.error('Error checking quota:', error);
-        }
-      } else {
-        setCurrentUser(null);
-        setIsAuthenticated(false);
-        setUserQuota({ remaining: 10, max: 10 });
-      }
+    // TEMPORARY: Skip Firebase auth until deployed
+    if (!ENABLE_FIREBASE_AUTH) {
+      // Use mock user for local development
+      const mockUser: User = {
+        uid: 'dev-user-local',
+        email: 'developer@localhost',
+        name: 'Local Developer',
+        photoURL: undefined
+      };
+      setCurrentUser(mockUser);
+      setIsAuthenticated(true);
+      setUserQuota({ remaining: 999, max: 999 }); // Unlimited for local dev
       setAuthLoading(false);
-    });
+      
+      const accepted = localStorage.getItem('disclaimerAccepted_v2') === 'true';
+      setDisclaimerAccepted(accepted);
+      
+      return; // Skip Firebase listener
+    }
+
+    // Original Firebase authentication code (will be used after deployment)
+    // const { onAuthStateChanged } = require('firebase/auth');
+    // const { auth, checkQuota } = require('./services/authService');
+    // const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    //   setAuthLoading(true);
+    //   if (firebaseUser) {
+    //     const user: User = {
+    //       uid: firebaseUser.uid,
+    //       email: firebaseUser.email || '',
+    //       name: firebaseUser.displayName || 'Anonymous',
+    //       photoURL: firebaseUser.photoURL || undefined
+    //     };
+    //     setCurrentUser(user);
+    //     setIsAuthenticated(true);
+    //     
+    //     // Check quota
+    //     try {
+    //       const quota = await checkQuota(firebaseUser.uid);
+    //       setUserQuota({ remaining: quota.remaining, max: 10 });
+    //     } catch (error) {
+    //       console.error('Error checking quota:', error);
+    //     }
+    //   } else {
+    //     setCurrentUser(null);
+    //     setIsAuthenticated(false);
+    //     setUserQuota({ remaining: 10, max: 10 });
+    //   }
+    //   setAuthLoading(false);
+    // });
 
     const accepted = localStorage.getItem('disclaimerAccepted_v2') === 'true';
     setDisclaimerAccepted(accepted);
 
-    return () => unsubscribe();
+    // return () => unsubscribe();
   }, []);
 
   // Simulation limit functions (loadSimulationsCount, incrementSimulationsCount) removed
@@ -116,7 +143,7 @@ const App: React.FC = () => {
     try {
       for (const file of Array.from(files)) {
         if (file.type !== 'application/pdf') {
-          setPdfError(\`File "\${file.name}" is not a PDF. Only PDF files are accepted.\`);
+          setPdfError(`File "${file.name}" is not a PDF. Only PDF files are accepted.`);
           continue;
         }
         const text = await extractTextFromPdf(file);
@@ -140,41 +167,67 @@ const App: React.FC = () => {
   }, []);
 
   const handleGenerateArguments = useCallback(async () => {
-    if (!apiKey) {
-      setGenerationError("API Key is missing. Cannot generate arguments.");
+    if (!currentUser) {
+      setGenerationError("Please sign in to generate arguments.");
       return;
     }
     if (caseFiles.length === 0) {
       setGenerationError("Please upload at least one PDF document.");
       return;
     }
-    // atUsageLimit check removed
+
+    // Check quota (skip in dev mode)
+    if (ENABLE_FIREBASE_AUTH) {
+      try {
+        // const { checkQuota } = require('./services/authService');
+        // const hasQuota = await checkQuota(currentUser.uid);
+        // if (!hasQuota) {
+        //   setGenerationError("Daily generation limit reached. Please try again tomorrow.");
+        //   return;
+        // }
+      } catch (error: any) {
+        setGenerationError("Error checking quota: " + error.message);
+        return;
+      }
+    }
 
     setIsGenerating(true);
     setGeneratedArguments(null);
     setGenerationError(null);
 
-    const combinedText = caseFiles.map(file => \`Document: \${file.name}\n\n\${file.text}\`).join('\n\n---\n\n');
+    const combinedText = caseFiles.map(file => `Document: ${file.name}\n\n${file.text}`).join('\n\n---\n\n');
     
     try {
-      const ai = new GoogleGenAI({apiKey});
-      const result = await generateMockTrialArguments(ai, combinedText, settings);
-      setGeneratedArguments(result);
-      // incrementSimulationsCount removed
+      // TODO: Phase 4 - Replace with WebLLM local inference
+      // For now, generate placeholder response to test UI flow
+      await new Promise(resolve => setTimeout(resolve, 2000)); // Simulate processing
+      
+      const placeholderResult = `
+# PLACEHOLDER RESPONSE - WebLLM Integration Coming in Phase 4
+
+## Case Analysis
+Analyzing ${caseFiles.length} document(s) with ${combinedText.length} characters of legal text.
+
+## Argument Structure
+1. **Opening Statement** - Placeholder for AI-generated opening
+2. **Key Points** - Placeholder for argument synthesis  
+3. **Counter-Arguments** - Placeholder for opposing view analysis
+4. **Conclusion** - Placeholder for closing argument
+
+**Note:** This is a placeholder response. Full AI argument generation will be implemented in Phase 4 using browser-based WebLLM inference.
+      `;
+      
+      setGeneratedArguments(placeholderResult);
+      
+      // Increment usage count
+      // await incrementUsage(currentUser.uid); // Temporarily disabled until Phase 4
     } catch (error: any) {
       console.error("Error generating arguments:", error);
-      let errorMessage = "An unknown error occurred during argument generation.";
-      if (error.message) {
-        errorMessage = error.message;
-      }
-      if (error.toString().includes("API key not valid")) {
-        errorMessage = "The provided API Key is invalid or has expired. Please check your API_KEY environment variable.";
-      }
-      setGenerationError(errorMessage);
+      setGenerationError(error.message || "An error occurred during argument generation.");
     } finally {
       setIsGenerating(false);
     }
-  }, [caseFiles, settings, apiKey /* removed dependencies: atUsageLimit, currentUser, incrementSimulationsCount */]);
+  }, [caseFiles, settings, currentUser]);
 
   const handleReset = () => {
     setCaseFiles([]);
@@ -341,7 +394,7 @@ const App: React.FC = () => {
 };
 
 // A simple Info icon component
-const InformationCircleIcon = (): JSX.Element => (
+const InformationCircleIcon = (): React.ReactElement => (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-slate-400 hover:text-sky-600">
         <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
     </svg>
